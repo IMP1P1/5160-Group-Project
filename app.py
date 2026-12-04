@@ -32,30 +32,31 @@ MEDIUM_RISK_MARGIN = 0.10
 URL_LABELS = {"benign": "Benign", "phishing": "Phishing", "malware": "Malware"}
 EMAIL_ACTIONS = {
     "high": (
-        "Treat this email as suspicious.",
-        "Avoid following its instructions. Verify the request through an official HSBC contact channel.",
+        "Avoid replying to this email.",
+        "Leave its links and attachments closed. If it claims to be from HSBC, forward it to phishing@hsbc.com.",
     ),
     "medium": (
-        "Verify the sender first.",
-        "Use a known contact channel before opening links, sharing information, or making a payment.",
+        "Check with HSBC before acting.",
+        "If the email is about your HSBC account, use the contact details on www.hsbc.com.hk to check the request.",
     ),
     "low": (
         "Review the email as usual.",
-        "Confirm unexpected requests for money or personal information before acting.",
+        "If the email asks you to sign in, open the HSBC HK App directly to check your account.",
     ),
 }
 URL_ACTIONS = {
     "high": (
         "Do not open this link.",
-        "Go to the service's official website directly. If you already opened a file from the link, contact your IT security team.",
+        "Use the HSBC HK App for banking. "
+        "If you already entered your HSBC banking details, call HSBC immediately using the number on www.hsbc.com.hk.",
     ),
     "medium": (
-        "Pause and verify the link.",
-        "Go to the service's official website and look for the page there.",
+        "Check the link before opening it.",
+        "For HSBC banking, open the HSBC HK App or type www.hsbc.com.hk into your browser.",
     ),
     "low": (
-        "Use normal link checks.",
-        "Check that the domain matches the service before signing in or sharing payment information.",
+        "Check the website before you sign in.",
+        "Use the HSBC HK App or start at www.hsbc.com.hk when you need to sign in to your HSBC account.",
     ),
 }
 RESULT_STYLES = """
