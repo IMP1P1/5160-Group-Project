@@ -51,7 +51,7 @@ URL_ACTIONS = {
     ),
     "medium": (
         "Pause and verify the link.",
-        "Find the destination on the service's official website or through a trusted bookmark before proceeding.",
+        "Go to the service's official website and look for the page there.",
     ),
     "low": (
         "Use normal link checks.",
@@ -265,7 +265,14 @@ def run_check(check, text, classify):
         return None
 
 
-def show_risk_result(*, score, threshold, alert, score_label, alert_label, actions):
+def show_risk_result(*, score, threshold, alert_at_threshold, score_label, alert_label, actions):
+    if alert_at_threshold:
+        alert = score >= threshold
+        alert_rule = "at or above"
+    else:
+        alert = score > threshold
+        alert_rule = "above"
+
     if alert:
         risk = "high"
     elif score >= threshold - MEDIUM_RISK_MARGIN:
@@ -304,7 +311,8 @@ def show_risk_result(*, score, threshold, alert, score_label, alert_label, actio
                 <span>0%</span><span>{threshold_text}</span><span>100%</span>
             </div>
             <p class="screening-note">
-                The model can miss threats or flag legitimate content. Use the score as one signal.
+                The model can miss threats or flag legitimate content. Use the score as one signal.<br>
+                Higher scores mean the model sees more risk, and the app shows an alert {alert_rule} {threshold:.0%}.
             </p>
         </section>
         """
@@ -333,7 +341,7 @@ def show_email_screen():
     show_risk_result(
         score=score,
         threshold=EMAIL_ALERT_THRESHOLD,
-        alert=score >= EMAIL_ALERT_THRESHOLD,
+        alert_at_threshold=True,
         score_label="Phishing score",
         alert_label="Phishing alert",
         actions=EMAIL_ACTIONS,
@@ -363,7 +371,7 @@ def show_url_screen():
     show_risk_result(
         score=malicious_score,
         threshold=URL_ALERT_THRESHOLD,
-        alert=malicious_score > URL_ALERT_THRESHOLD,
+        alert_at_threshold=False,
         score_label="Malicious URL score",
         alert_label=f"{URL_LABELS[label]} alert",
         actions=URL_ACTIONS,
