@@ -3,6 +3,7 @@
 import logging
 import re
 import unicodedata
+from html import escape
 from urllib.parse import urlsplit, urlunsplit
 
 import streamlit as st
@@ -27,7 +28,141 @@ MODELS = {
 EMAIL_HYPOTHESIS = "This email is a {} attempt."
 EMAIL_ALERT_THRESHOLD = 0.50
 URL_ALERT_THRESHOLD = 0.70
+MEDIUM_RISK_MARGIN = 0.10
 URL_LABELS = {"benign": "Benign", "phishing": "Phishing", "malware": "Malware"}
+EMAIL_ACTIONS = {
+    "high": (
+        "Treat this email as suspicious.",
+        "Avoid following its instructions. Verify the request through an official HSBC contact channel.",
+    ),
+    "medium": (
+        "Verify the sender first.",
+        "Use a known contact channel before opening links, sharing information, or making a payment.",
+    ),
+    "low": (
+        "Review the email as usual.",
+        "Confirm unexpected requests for money or personal information before acting.",
+    ),
+}
+URL_ACTIONS = {
+    "high": (
+        "Do not open this link.",
+        "Go to the service's official website directly. If you already opened a file from the link, contact your IT security team.",
+    ),
+    "medium": (
+        "Pause and verify the link.",
+        "Find the destination on the service's official website or through a trusted bookmark before proceeding.",
+    ),
+    "low": (
+        "Use normal link checks.",
+        "Check that the domain matches the service before signing in or sharing payment information.",
+    ),
+}
+RESULT_STYLES = """
+<style>
+.screening-result {
+    color: #f5f7fb;
+    background: #171c26;
+    border: 1px solid #384354;
+    border-radius: 1rem;
+    padding: clamp(0.85rem, 3vw, 1.25rem);
+}
+.screening-result[data-risk="high"] { --risk-color: #ff8883; --risk-tint: #452a32; }
+.screening-result[data-risk="medium"] { --risk-color: #f5cc72; --risk-tint: #40351f; }
+.screening-result[data-risk="low"] { --risk-color: #74dab0; --risk-tint: #1d3c35; }
+.screening-result .screening-action {
+    background: #222936;
+    border: 1px solid #3b4659;
+    border-inline-start: 0.25rem solid var(--risk-color);
+    border-radius: 0.75rem;
+    padding: 0.9rem 1rem;
+    margin-bottom: 1rem;
+}
+.screening-result .screening-action-header,
+.screening-result .screening-score-header,
+.screening-result .screening-scale {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+}
+.screening-result .screening-action-header h2 {
+    color: #d6ddea;
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 650;
+    line-height: 1.35;
+    margin: 0;
+    padding: 0;
+}
+.screening-result .screening-badge {
+    color: var(--risk-color);
+    background: var(--risk-tint);
+    border-radius: 999px;
+    padding: 0.2rem 0.7rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.screening-result .screening-action-title {
+    color: #f5f7fb;
+    font-size: clamp(1.2rem, 4vw, 1.65rem);
+    font-weight: 700;
+    line-height: 1.25;
+    margin: 0.5rem 0 0.35rem;
+}
+.screening-result .screening-action-detail {
+    color: #d6ddea;
+    line-height: 1.45;
+    margin: 0;
+}
+.screening-result .screening-score-label,
+.screening-result .screening-status {
+    color: #c6d0df;
+    font-size: 0.9rem;
+}
+.screening-result .screening-score {
+    display: block;
+    color: var(--risk-color);
+    font-size: clamp(2rem, 6vw, 2.65rem);
+    line-height: 1.2;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.screening-result .screening-track {
+    position: relative;
+    height: 0.55rem;
+    margin-top: 0.6rem;
+    border-radius: 999px;
+    background: #3a4658;
+}
+.screening-result .screening-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--risk-color);
+}
+.screening-result .screening-marker {
+    position: absolute;
+    top: -0.15rem;
+    bottom: -0.15rem;
+    width: 2px;
+    transform: translateX(-50%);
+    border-radius: 2px;
+    background: #f5f7fb;
+    box-shadow: 0 0 0 1px #171c26;
+}
+.screening-result .screening-scale,
+.screening-result .screening-note {
+    color: #c6d0df;
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+.screening-result .screening-scale { margin-top: 0.5rem; }
+.screening-result .screening-note { margin: 0.85rem 0 0; }
+</style>
+"""
 CONTACT_MASKS = (
     (re.compile(r"\b(?:https?://|hxxps?://|www\.)[^\s<>]+", re.IGNORECASE), "[URL]"),
     (re.compile(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}"), "[EMAIL_ADDRESS]"),
@@ -130,6 +265,52 @@ def run_check(check, text, classify):
         return None
 
 
+def show_risk_result(*, score, threshold, alert, score_label, alert_label, actions):
+    if alert:
+        risk = "high"
+    elif score >= threshold - MEDIUM_RISK_MARGIN:
+        risk = "medium"
+    else:
+        risk = "low"
+
+    title, detail = actions[risk]
+    status = alert_label if alert else "Below alert threshold"
+    threshold_text = f"Alert threshold {threshold:.0%}"
+    st.html(
+        f"""
+        <section class="screening-result" data-risk="{risk}" aria-label="{escape(score_label)} result">
+            <div class="screening-action">
+                <div class="screening-action-header">
+                    <h2>Recommended action</h2>
+                    <span class="screening-badge">{risk.capitalize()} risk</span>
+                </div>
+                <p class="screening-action-title">{escape(title)}</p>
+                <p class="screening-action-detail">{escape(detail)}</p>
+            </div>
+            <div class="screening-score-header">
+                <div>
+                    <span class="screening-score-label">{escape(score_label)}</span>
+                    <strong class="screening-score">{score:.2%}</strong>
+                </div>
+                <span class="screening-status">{escape(status)}</span>
+            </div>
+            <div class="screening-track" role="meter" aria-label="{escape(score_label)}"
+                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="{score * 100:.6f}"
+                 aria-valuetext="{score:.2%}. {threshold_text}. {risk.capitalize()} risk.">
+                <span class="screening-fill" style="width: {score:.6%}" aria-hidden="true"></span>
+                <span class="screening-marker" style="left: {threshold:.6%}" aria-hidden="true"></span>
+            </div>
+            <div class="screening-scale" aria-hidden="true">
+                <span>0%</span><span>{threshold_text}</span><span>100%</span>
+            </div>
+            <p class="screening-note">
+                The model can miss threats or flag legitimate content. Use the score as one signal.
+            </p>
+        </section>
+        """
+    )
+
+
 def show_email_screen():
     with st.form("email_form"):
         subject = st.text_input("Email subject (optional)")
@@ -149,18 +330,14 @@ def show_email_screen():
     if score is None:
         return
 
-    if score >= EMAIL_ALERT_THRESHOLD:
-        st.warning("This email triggered a phishing alert.")
-        recommended_action = (
-            "Treat this email as untrusted and ignore its instructions. "
-            "Verify the request through an official HSBC contact channel."
-        )
-    else:
-        st.info("This email did not trigger a phishing alert.")
-        recommended_action = "Confirm any request for payment or sensitive information with the sender directly."
-    st.markdown(f"**Recommended action** — {recommended_action}")
-    st.metric("Phishing score", f"{score:.2%}")
-    st.caption(f"Alert threshold {EMAIL_ALERT_THRESHOLD:.0%}")
+    show_risk_result(
+        score=score,
+        threshold=EMAIL_ALERT_THRESHOLD,
+        alert=score >= EMAIL_ALERT_THRESHOLD,
+        score_label="Phishing score",
+        alert_label="Phishing alert",
+        actions=EMAIL_ACTIONS,
+    )
 
 
 def show_url_screen():
@@ -182,16 +359,15 @@ def show_url_screen():
         return
 
     malicious_score = 1.0 - scores["benign"]
-    if malicious_score > URL_ALERT_THRESHOLD:
-        label = max(("phishing", "malware"), key=scores.__getitem__)
-        st.warning(f"This URL triggered a {label} alert.")
-        recommended_action = "Do not click this link. Open the service's official website directly."
-    else:
-        st.info("This URL did not trigger a malicious-link alert.")
-        recommended_action = "Check the domain before opening the link or entering sensitive information."
-    st.markdown(f"**Recommended action** — {recommended_action}")
-    st.metric("Malicious URL score", f"{malicious_score:.2%}")
-    st.caption(f"Alert threshold {URL_ALERT_THRESHOLD:.2%}")
+    label = max(("phishing", "malware"), key=scores.__getitem__)
+    show_risk_result(
+        score=malicious_score,
+        threshold=URL_ALERT_THRESHOLD,
+        alert=malicious_score > URL_ALERT_THRESHOLD,
+        score_label="Malicious URL score",
+        alert_label=f"{URL_LABELS[label]} alert",
+        actions=URL_ACTIONS,
+    )
     st.dataframe(
         [{"Class": name, "Score": f"{scores[label]:.2%}"} for label, name in URL_LABELS.items()],
         hide_index=True,
@@ -202,6 +378,7 @@ def main():
     st.set_page_config(page_title="Email and URL Screening")
     st.title("Email and URL Screening")
     st.caption("HSBC Hong Kong · ISOM 5160 Group 07")
+    st.html(RESULT_STYLES)
 
     email_tab, url_tab = st.tabs(["Email phishing", "Malicious URLs"])
     with email_tab:
