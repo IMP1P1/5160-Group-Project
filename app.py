@@ -26,7 +26,7 @@ MODELS = {
 }
 EMAIL_HYPOTHESIS = "This email is a {} attempt."
 EMAIL_ALERT_THRESHOLD = 0.50
-URL_ALERT_THRESHOLD = 0.85427226126194
+URL_ALERT_THRESHOLD = 0.70
 URL_LABELS = {"benign": "Benign", "phishing": "Phishing", "malware": "Malware"}
 CONTACT_MASKS = (
     (re.compile(r"\b(?:https?://|hxxps?://|www\.)[^\s<>]+", re.IGNORECASE), "[URL]"),
@@ -151,9 +151,14 @@ def show_email_screen():
 
     if score >= EMAIL_ALERT_THRESHOLD:
         st.warning("This email triggered a phishing alert.")
-        st.write("Verify the request through an official HSBC contact channel before acting on it.")
+        recommended_action = (
+            "Treat this email as untrusted and ignore its instructions. "
+            "Verify the request through an official HSBC contact channel."
+        )
     else:
         st.info("This email did not trigger a phishing alert.")
+        recommended_action = "Confirm any request for payment or sensitive information with the sender directly."
+    st.markdown(f"**Recommended action** — {recommended_action}")
     st.metric("Phishing score", f"{score:.2%}")
     st.caption(f"Alert threshold {EMAIL_ALERT_THRESHOLD:.0%}")
 
@@ -180,9 +185,11 @@ def show_url_screen():
     if malicious_score > URL_ALERT_THRESHOLD:
         label = max(("phishing", "malware"), key=scores.__getitem__)
         st.warning(f"This URL triggered a {label} alert.")
-        st.write("Verify the destination through the service's official website before opening the link.")
+        recommended_action = "Do not click this link. Open the service's official website directly."
     else:
         st.info("This URL did not trigger a malicious-link alert.")
+        recommended_action = "Check the domain before opening the link or entering sensitive information."
+    st.markdown(f"**Recommended action** — {recommended_action}")
     st.metric("Malicious URL score", f"{malicious_score:.2%}")
     st.caption(f"Alert threshold {URL_ALERT_THRESHOLD:.2%}")
     st.dataframe(
