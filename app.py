@@ -28,7 +28,8 @@ MODELS = {
 EMAIL_HYPOTHESIS = "This email is a {} attempt."
 EMAIL_ALERT_THRESHOLD = 0.50
 URL_ALERT_THRESHOLD = 0.70
-MEDIUM_RISK_MARGIN = 0.10
+MEDIUM_RISK_MIN_SCORE = 0.40
+MEDIUM_RISK_MAX_SCORE = 0.60
 URL_LABELS = {"benign": "Benign", "phishing": "Phishing", "malware": "Malware"}
 EMAIL_ACTIONS = {
     "high": (
@@ -274,9 +275,9 @@ def show_risk_result(*, score, threshold, alert_at_threshold, score_label, alert
         alert = score > threshold
         alert_rule = "above"
 
-    if alert:
+    if score > MEDIUM_RISK_MAX_SCORE:
         risk = "high"
-    elif score >= threshold - MEDIUM_RISK_MARGIN:
+    elif score >= MEDIUM_RISK_MIN_SCORE:
         risk = "medium"
     else:
         risk = "low"
@@ -313,7 +314,8 @@ def show_risk_result(*, score, threshold, alert_at_threshold, score_label, alert
             </div>
             <p class="screening-note">
                 The model can miss threats or flag legitimate content. Use the score as one signal.<br>
-                Higher scores mean the model sees more risk, and the app shows an alert {alert_rule} {threshold:.0%}.
+                Higher scores indicate more risk. Scores from {MEDIUM_RISK_MIN_SCORE:.0%} to
+                {MEDIUM_RISK_MAX_SCORE:.0%} show Medium risk. Alerts appear {alert_rule} {threshold:.0%}.
             </p>
         </section>
         """
