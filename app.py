@@ -226,7 +226,7 @@ LOGGER = logging.getLogger(__name__)
 # Model loading
 # ---------------------------------------------------------------------------
 def read_hf_token():
-    """Return the Hugging Face read token needed for the private models.
+    """Return the Hugging Face read token used to download the models.
 
     On Streamlit Cloud the token is stored as the secret ``HF_TOKEN``. Locally
     the function falls back to a token saved by ``huggingface-cli login``.
@@ -254,7 +254,7 @@ def load_model(check, local_path, _token):
     """
     settings = MODELS[check]
     # Use the bundled local folder when it exists; otherwise download the
-    # pinned revision of the private model from the Hugging Face Hub.
+    # pinned revision of the fine-tuned model from the Hugging Face Hub.
     source = str(local_path) if local_path else settings["id"]
     hub_options = {} if local_path else {"revision": settings["revision"], "token": _token}
     # Load the tokenizer saved with the fine-tuned model. Remote code is
@@ -362,7 +362,7 @@ def run_check(check, text, classify):
         st.error(f"The bundled model files are missing from {local_path.name}.")
         return None
     if not local_path and not token:
-        st.error("Set HF_TOKEN in the Streamlit secrets to access the private models.")
+        st.error("Set HF_TOKEN in the Streamlit secrets to load the models from Hugging Face.")
         return None
     # Step 3: run the model. Any loading or inference error is logged (without
     # the user's text) and shown as a short message instead of a traceback.
