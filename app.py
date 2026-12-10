@@ -4,6 +4,7 @@ import logging
 import re
 import unicodedata
 from html import escape
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import streamlit as st
@@ -17,17 +18,20 @@ MODELS = {
         "revision": "c66f8c39165e4416d285ada58743b3262efa8ea3",
         "task": "zero-shot-classification",
         "max_tokens": 128,
+        "local_folder": "DeBERTa_Email_Phishing",
     },
     "url": {
         "id": "IMP1P1/isom5160-group07-p2-url-ph5",
         "revision": "413401b7021bc317496a3e28670530843fe796f0",
         "task": "text-classification",
         "max_tokens": 64,
+        "local_folder": "Ph5_Malicious_URL",
     },
 }
+LOCAL_MODELS = Path(__file__).resolve().parent.parent.parent / "Group07_Dataset_files" / "Fine-tuned_Model_files"
 EMAIL_HYPOTHESIS = "This email is a {} attempt."
 EMAIL_ALERT_THRESHOLD = 0.50
-URL_ALERT_THRESHOLD = 0.70
+URL_ALERT_THRESHOLD = 0.50
 MEDIUM_RISK_MIN_SCORE = 0.40
 MEDIUM_RISK_MAX_SCORE = 0.60
 URL_LABELS = {"benign": "Benign", "phishing": "Phishing", "malware": "Malware"}
@@ -184,25 +188,26 @@ def read_hf_token():
 
 
 @st.cache_resource(max_entries=1, show_spinner=False)
-def load_model(check, _token):
+def load_model(check, local_path, _token):
     settings = MODELS[check]
+    source = str(local_path) if local_path else settings["id"]
+    hub_options = {} if local_path else {"revision": settings["revision"], "token": _token}
     tokenizer = AutoTokenizer.from_pretrained(
-        settings["id"],
-        revision=settings["revision"],
-        token=_token,
+        source,
         trust_remote_code=False,
+        local_files_only=bool(local_path),
+        **hub_options,
     )
     # The NLI pipeline uses the tokenizer limit for the email and hypothesis pair.
     tokenizer.model_max_length = settings["max_tokens"]
     return pipeline(
         settings["task"],
-        model=settings["id"],
+        model=source,
         tokenizer=tokenizer,
-        revision=settings["revision"],
-        token=_token,
         device="cpu",
         trust_remote_code=False,
-        model_kwargs={"use_safetensors": True},
+        model_kwargs={"use_safetensors": True, "local_files_only": bool(local_path)},
+        **hub_options,
     )
 
 
@@ -254,16 +259,21 @@ def classify_url(classifier, url):
 
 
 def run_check(check, text, classify):
-    token = read_hf_token()
-    if not token:
+    local_path = LOCAL_MODELS / MODELS[check]["local_folder"] if LOCAL_MODELS.is_dir() else None
+    token = None if local_path else read_hf_token()
+    if local_path and not (local_path / "model.safetensors").is_file():
+        st.error(f"The bundled model files are missing from {local_path.name}.")
+        return None
+    if not local_path and not token:
         st.error("Set HF_TOKEN in the Streamlit secrets to access the private models.")
         return None
     try:
         with st.spinner("Loading the model and checking the input…"):
-            return classify(load_model(check, token), text)
+            return classify(load_model(check, local_path, token), text)
     except Exception as error:
         LOGGER.warning("Screening failed for %s (%s)", check, type(error).__name__)
-        st.error("The check failed. Verify Hugging Face access and try again.")
+        st.error("The check failed. Verify the bundled model files." if local_path else
+                 "The check failed. Verify Hugging Face access and try again.")
         return None
 
 
@@ -374,7 +384,7 @@ def show_url_screen():
     show_risk_result(
         score=malicious_score,
         threshold=URL_ALERT_THRESHOLD,
-        alert_at_threshold=False,
+        alert_at_threshold=True,
         score_label="Malicious URL score",
         alert_label=f"{URL_LABELS[label]} alert",
         actions=URL_ACTIONS,
